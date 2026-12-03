@@ -1,4 +1,4 @@
-# 巴哈姆特動畫瘋觀看紀錄功能
+# Ani Gamer History
 動畫瘋的觀看紀錄 90 天就會消滅了，為了記錄自己曾經看過的動畫而做了這個小套件，將觀看紀錄存在本機內，也可以透過 GitHub Private Repository 在多台電腦之間同步。
 # 安裝方法
 1. 安裝[Tampermonkey](https://www.tampermonkey.net/)
