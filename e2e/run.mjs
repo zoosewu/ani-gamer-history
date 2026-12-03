@@ -37,7 +37,23 @@ const reply = (method, url, status, body) => {
   return { status, text: JSON.stringify(body) }
 }
 
+// 「關於」頁的檢查更新與作者的其他專案：不需要 Token，也不算進同步的請求紀錄
+const aboutResponses = {
+  'https://api.github.com/repos/zoosewu/ani-gamer-history/releases/latest': { tag_name: 'v99.0.0' },
+  'https://zoosewu.github.io/apex-code/api/v1/projects.json': {
+    projects: ['zoo-type', 'ani-gamer-history', 'zoo-downloader'].map((id) => ({
+      id,
+      name: id,
+      tagline: { 'zh-TW': `${id} 的介紹`, en: id },
+      platforms: ['windows', 'toaster'],
+      links: { repo: `https://github.com/zoosewu/${id}` },
+      screenshots: []
+    }))
+  }
+}
+
 const fakeGithub = async ({ method, url, headers, data }) => {
+  if (aboutResponses[url] !== undefined) return { status: 200, text: JSON.stringify(aboutResponses[url]) }
   if (headers?.Authorization !== 'Bearer good-token') return reply(method, url, 401, { message: 'Bad credentials' })
   const { pathname } = new URL(url)
   const repo = pathname.match(/^\/repos\/([^/]+\/[^/]+)$/)
@@ -260,11 +276,11 @@ try {
     await waitFor(() => !A.gmValues.has('animeHistory'), '舊欄位已刪除')
   })
 
-  await step('A 齒輪開 dialog：左側導覽 4 頁；Token 錯誤時不會儲存也不會寫入雲端', async () => {
+  await step('A 齒輪開 dialog：左側導覽 5 頁；Token 錯誤時不會儲存也不會寫入雲端', async () => {
     await aHome.locator('.agh-gear').click()
     const dialog = dialogOf(aHome)
     await dialog.waitFor()
-    assert.deepEqual(await dialog.locator('.agh-nav-item').allTextContents(), ['同步狀態', '雲端平台', '功能', '備份'])
+    assert.deepEqual(await dialog.locator('.agh-nav-item').allTextContents(), ['同步狀態', '雲端平台', '功能', '備份', '關於'])
     // 還沒有其他網站的紀錄：只有動畫瘋的標記開關，不出現「首頁清單」
     await dialog.locator('.agh-nav-item', { hasText: '功能' }).click()
     assert.deepEqual(await dialog.locator('.agh-section-title').allTextContents(), ['上次觀看標記'])
@@ -295,6 +311,24 @@ try {
     await aHome.keyboard.press('Escape')
     await aHome.locator('dialog.agh-dialog').waitFor({ state: 'detached' })
     await aHome.locator('.agh-sync-indicator', { hasText: '已同步' }).waitFor()
+  })
+
+  await step('A 關於頁：顯示名稱、版本、新版本與作者的其他專案（排除本專案）', async () => {
+    await aHome.locator('.agh-gear').click()
+    const dialog = dialogOf(aHome)
+    await dialog.waitFor()
+    await dialog.locator('.agh-nav-item', { hasText: '關於' }).click()
+    assert.equal(await dialog.locator('.agh-about-name').textContent(), 'Ani Gamer History')
+    assert.match(await dialog.locator('.agh-about-version').textContent(), /^v\d+\.\d+\.\d+$/)
+    await dialog.locator('.agh-about-status', { hasText: '有新版本 v99.0.0' }).waitFor()
+    assert.equal(await dialog.getByRole('link', { name: '更新' }).getAttribute('href'), 'https://github.com/zoosewu/ani-gamer-history/releases/latest/download/ani-gamer-history.user.js')
+    assert.deepEqual(await dialog.locator('.agh-about-links a').allTextContents(), ['版本說明', '原始碼', '回報問題', '授權 AGPL-3.0-only'])
+    await dialog.locator('.agh-project').first().waitFor()
+    assert.deepEqual(await dialog.locator('.agh-project-name').allTextContents(), ['zoo-type', 'zoo-downloader'])
+    assert.deepEqual(await dialog.locator('.agh-project-platforms').allTextContents(), ['Windows', 'Windows'])
+    await aHome.screenshot({ path: `${OUT}03b-about.png` })
+    await aHome.keyboard.press('Escape')
+    await aHome.locator('dialog.agh-dialog').waitFor({ state: 'detached' })
   })
 
   await step('B 新電腦：沒有紀錄也顯示區塊；從選單開設定，儲存後拉到 A 的紀錄且不產生 commit', async () => {
@@ -541,7 +575,7 @@ try {
     await tab.locator('.agh-gear').click()
     const dialog = dialogOf(tab)
     await dialog.waitFor()
-    assert.deepEqual(await dialog.locator('.agh-nav-item').allTextContents(), ['同步狀態', '雲端平台', '功能', '備份'])
+    assert.deepEqual(await dialog.locator('.agh-nav-item').allTextContents(), ['同步狀態', '雲端平台', '功能', '備份', '關於'])
     await dialog.locator('.agh-nav-item', { hasText: '功能' }).click()
     assert.deepEqual(await dialog.locator('.agh-section-title').allTextContents(), ['上次觀看標記', '首頁清單'])
     assert.deepEqual(await dialog.locator('.agh-section').nth(0).locator('dt').allTextContents(), ['動畫瘋', 'anime1'])

@@ -1,0 +1,137 @@
+/* 「關於」頁：版面依 zoo-release docs/UI.md 第 2 節，顏色沿用設定視窗的變數 */
+.agh-about {
+  gap: 10px;
+}
+
+.agh-about-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+}
+
+/* 設定視窗的 reset 也是單一 class 的 specificity，加上 .agh-dialog 才不受 CSS 載入順序影響 */
+.agh-dialog .agh-about-name {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.agh-about-version {
+  color: var(--agh-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.agh-about-check {
+  margin-left: auto;
+  align-self: center;
+}
+
+.agh-dialog .agh-about-tagline,
+.agh-dialog .agh-about-status {
+  margin: 0;
+}
+
+.agh-about-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.agh-about-status a.agh-button {
+  text-decoration: none;
+}
+
+.agh-about-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  cursor: pointer;
+}
+
+.agh-about-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--agh-muted);
+}
+
+.agh-about-link {
+  color: var(--agh-primary);
+  text-decoration: none;
+}
+
+.agh-about-link:hover {
+  text-decoration: underline;
+}
+
+.agh-about-link:focus-visible,
+.agh-project:focus-visible,
+.agh-about-auto input:focus-visible {
+  outline: 2px solid var(--agh-primary);
+  outline-offset: 2px;
+}
+
+.agh-about-divider {
+  width: 100%;
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--agh-border);
+}
+
+.agh-about-projects {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agh-about-projects-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.agh-project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.agh-project {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--agh-border);
+  border-radius: 8px;
+  color: var(--agh-text);
+  text-decoration: none;
+}
+
+.agh-project:hover {
+  background: var(--agh-subtle-bg);
+}
+
+.agh-project-cover {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  margin-bottom: 4px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.agh-project-name {
+  font-weight: 700;
+}
+
+/* 介紹放不下就換行，不截斷 */
+.agh-project-tagline {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.agh-project-platforms {
+  color: var(--agh-muted);
+  font-size: 12px;
+}

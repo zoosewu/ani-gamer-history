@@ -24,7 +24,7 @@ export default defineConfig({
         description: '把你的觀看紀錄永久存在電腦中',
         author: 'zoosewu',
         match: ['https://ani.gamer.com.tw/*', 'https://anime1.me/*'],
-        connect: ['api.github.com'],
+        connect: ['api.github.com', 'zoosewu.github.io'],
         icon: 'https://i2.bahamut.com.tw/anime/logo.svg',
         updateURL: SCRIPT_DOWNLOAD_URL,
         downloadURL: SCRIPT_DOWNLOAD_URL,
