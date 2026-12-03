@@ -14,9 +14,10 @@ import { markerVisibilitySet, sourceVisibilitySet } from '../redux/preferencesSl
 import { describeLock } from '../redux/storageSlice'
 import { describeSyncStatus } from './format'
 import { UpdateScriptLink } from './UpdateScriptLink'
+import { AboutPage } from './AboutPage'
 import './SettingsDialog.css'
 
-export type SettingsPage = 'status' | 'cloud' | 'features' | 'backup'
+export type SettingsPage = 'status' | 'cloud' | 'features' | 'backup' | 'about'
 
 interface PageItem {
   id: SettingsPage
@@ -27,7 +28,9 @@ const pages: PageItem[] = [
   { id: 'status', label: '同步狀態' },
   { id: 'cloud', label: '雲端平台' },
   { id: 'features', label: '功能' },
-  { id: 'backup', label: '備份' }
+  { id: 'backup', label: '備份' },
+  // 依 zoo-release 的 UI 規範，「關於」固定放在最後一頁
+  { id: 'about', label: '關於' }
 ]
 
 type Result = TestResult | null
@@ -379,6 +382,7 @@ export const SettingsDialog = ({ initialPage, onClosed }: SettingsDialogProps): 
           {current.id === 'cloud' && <CloudPage />}
           {current.id === 'features' && <FeaturesPage sources={extraSources} />}
           {current.id === 'backup' && <BackupPage />}
+          {current.id === 'about' && <AboutPage />}
         </section>
       </div>
     </dialog>
