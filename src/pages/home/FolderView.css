@@ -64,12 +64,12 @@
 .ani-gamer-history .agh-folders {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 4px;
 }
 
 .ani-gamer-history .agh-folder {
   position: relative;
-  padding: 8px;
+  padding: 4px 8px;
   border: 2px solid transparent;
   border-radius: 10px;
   transition: border-color 150ms, background-color 150ms;
@@ -93,11 +93,11 @@
 }
 
 .ani-gamer-history .agh-folder.is-drop-before::before {
-  top: -12px;
+  top: -6px;
 }
 
 .ani-gamer-history .agh-folder.is-drop-after::after {
-  bottom: -12px;
+  bottom: -6px;
 }
 
 .ani-gamer-history .agh-folder-header {
@@ -105,7 +105,7 @@
   align-items: center;
   gap: 8px;
   min-height: 32px;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 }
 
 .ani-gamer-history .agh-folder-name {
