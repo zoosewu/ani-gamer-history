@@ -1,0 +1,229 @@
+/* 「全部 / 分類」tab 與資料夾。顏色沿用站方的主色 #00a1d6，深色主題下用 currentColor 的透明度 */
+.ani-gamer-history .agh-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.ani-gamer-history .agh-tabs [role='tablist'] {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 18px;
+  background: rgba(128, 128, 128, 0.15);
+}
+
+.ani-gamer-history .agh-tab {
+  padding: 4px 16px;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  opacity: 0.75;
+  cursor: pointer;
+}
+
+.ani-gamer-history .agh-tab.is-active {
+  background: #00a1d6;
+  color: #fff;
+  opacity: 1;
+}
+
+.ani-gamer-history .agh-tab-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 16px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.ani-gamer-history .agh-tab-action .material-icons-round {
+  font-size: 18px;
+}
+
+.ani-gamer-history .agh-tab:focus-visible,
+.ani-gamer-history .agh-tab-action:focus-visible,
+.ani-gamer-history .agh-icon-button:focus-visible,
+.ani-gamer-history .agh-folder-input:focus-visible {
+  outline: 2px solid #00a1d6;
+  outline-offset: 2px;
+}
+
+.ani-gamer-history .agh-folders {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ani-gamer-history .agh-folder {
+  position: relative;
+  padding: 4px 8px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  transition: border-color 150ms, background-color 150ms;
+}
+
+/* 拖曳動畫時：整個資料夾外框變色。拖曳資料夾時：在上方或下方畫插入線 */
+.ani-gamer-history .agh-folder.is-drop-into {
+  border-color: #00a1d6;
+  background: rgba(0, 161, 214, 0.08);
+}
+
+.ani-gamer-history .agh-folder.is-drop-before::before,
+.ani-gamer-history .agh-folder.is-drop-after::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  left: 8px;
+  height: 3px;
+  border-radius: 2px;
+  background: #00a1d6;
+}
+
+.ani-gamer-history .agh-folder.is-drop-before::before {
+  top: -6px;
+}
+
+.ani-gamer-history .agh-folder.is-drop-after::after {
+  bottom: -6px;
+}
+
+.ani-gamer-history .agh-folder-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin-bottom: 4px;
+}
+
+.ani-gamer-history .agh-folder-name {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ani-gamer-history .agh-folder-count {
+  font-size: 13px;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.ani-gamer-history .agh-folder-handle {
+  margin-left: -4px;
+  opacity: 0.5;
+  cursor: grab;
+}
+
+.ani-gamer-history .agh-folder-handle:hover {
+  opacity: 1;
+}
+
+.ani-gamer-history .agh-folder-actions {
+  display: inline-flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 150ms;
+}
+
+/* 重新命名、刪除：滑鼠移到資料夾標題或用鍵盤移到按鈕時才出現 */
+.ani-gamer-history .agh-folder-header:hover .agh-folder-actions,
+.ani-gamer-history .agh-folder-actions:focus-within {
+  opacity: 1;
+}
+
+.ani-gamer-history .agh-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.ani-gamer-history .agh-icon-button:hover {
+  background: rgba(128, 128, 128, 0.15);
+  opacity: 1;
+}
+
+.ani-gamer-history .agh-icon-button .material-icons-round {
+  font-size: 18px;
+}
+
+.ani-gamer-history .agh-folder-input {
+  box-sizing: border-box;
+  width: min(280px, 60vw);
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #00a1d6;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+
+.ani-gamer-history .agh-folder-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+  border: 2px dashed rgba(128, 128, 128, 0.35);
+  border-radius: 8px;
+  font-size: 14px;
+  opacity: 0.7;
+}
+
+/* 卡片的拖曳圖示：左上角，和最愛、備註一樣滑鼠移到卡片上才出現 */
+.ani-gamer-history .agh-drag-handle {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  opacity: 0;
+  cursor: grab;
+  transition: opacity 200ms;
+}
+
+.continue-watch-area .continue-watch-list .continue-watch-card:hover .agh-drag-handle,
+.ani-gamer-history .agh-drag-handle:focus-visible {
+  opacity: 1;
+}
+
+/* 有拖曳圖示時，anime1 的來源標籤移到圖示右邊 */
+.ani-gamer-history .agh-has-drag .agh-source-badge {
+  left: 42px;
+}
+
+/* 卡片上的圖示都以圖片區為定位基準；站方本來就是這樣設定，這裡明確寫出，不依賴站方 CSS */
+.ani-gamer-history .continue-watch-card .img-block {
+  position: relative;
+  display: block;
+}

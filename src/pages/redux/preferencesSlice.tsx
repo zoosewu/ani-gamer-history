@@ -1,7 +1,7 @@
 import { GM_getValue } from '$'
 import { createSlice } from '@reduxjs/toolkit'
 import type { PayloadAction } from '@reduxjs/toolkit'
-import { parsePreferences, Preferences, PREFERENCES_KEY } from '@/preferences/preferences'
+import { HomeTab, parsePreferences, Preferences, PREFERENCES_KEY } from '@/preferences/preferences'
 
 interface Visibility { source: string, visible: boolean }
 
@@ -24,10 +24,13 @@ export const preferencesSlice = createSlice({
     markerVisibilitySet: (state, action: PayloadAction<Visibility>) => {
       state.hiddenMarkers = toggleHidden(state.hiddenMarkers, action.payload)
     },
+    homeTabSet: (state, action: PayloadAction<HomeTab>) => {
+      state.homeTab = action.payload
+    },
     preferencesReplaced: (_state, action: PayloadAction<Preferences>) => action.payload
   }
 })
 
-export const { sourceVisibilitySet, markerVisibilitySet, preferencesReplaced } = preferencesSlice.actions
+export const { sourceVisibilitySet, markerVisibilitySet, homeTabSet, preferencesReplaced } = preferencesSlice.actions
 
 export default preferencesSlice.reducer

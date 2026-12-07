@@ -70,6 +70,7 @@
   - 資料是 `2.0.x` 時寫 `2`，0.8.0、0.9.0 讀得懂，照常同步。
   - MINOR 或 MAJOR 往上調之後一律寫 `3`，0.8.0、0.9.0 會拒絕並提示「請先更新腳本」，0.4.0～0.7.1 本來就只接受 `1`。
   - 之後不會再用它表示其他意義。
+- **`folders`**（2.2.0 起）：使用者建立的資料夾，分區方式和 `history` 相同。合併規則見 `src/history/folders.ts`；較舊的資料沒有這個欄位時視為沒有資料夾。
 - **讀到沒有 `dataVersion` 的資料**（0.9.0 以前寫的）：整數 `schemaVersion` N 視為 `N.0.0`；連包裝都沒有的舊格式視為 `1.0.0`。
 
 ### 2. 版本檢查
@@ -104,7 +105,7 @@
 
 ### 5. 相容性自動化測試
 
-實作在 `src/history/compat/`，由 `npm test` 執行：`releases.ts` 取出並打包已發佈版本，`fixtures.ts` 是目前格式的完整測試資料，`v1.ts` 是凍結的 1.0 測試資料，`compat.test.ts` 是測試本身。
+實作在 `src/history/compat/`，由 `npm test` 執行：`releases.ts` 取出並打包已發佈版本，`fixtures.ts` 是目前格式的完整測試資料（含資料夾），`v1.ts`、`v2.ts`、`v21.ts` 是凍結的 1.0、2.0、2.1 測試資料，`compat.test.ts` 是測試本身。
 
 - **不把舊版程式碼複製進 repo**：測試時用 `git archive` 從每個 tag 取出 `src/`，再用 esbuild 打包（`@/` 指向該 tag 自己的 `src`）。每次發佈都會自動納入。
 - **每個 tag 的資料版本**：有 `DATA_VERSION` 就用它，0.9.0 以前用 `SNAPSHOT_SCHEMA_VERSION` 換算成 `N.0.0`。
@@ -158,4 +159,5 @@
 |---|---|---|---|
 | 1.0.0 | 0.4.0 | 雲端同步的第一個格式（當時記為 `schemaVersion: 1`）。0.6.0 起新增 `source`、`seriesId` 與 `@shared` 分區，當時沒有調版號，導致 anime1 重複紀錄 | — |
 | 2.1.0 | 0.11.0 | 新增備註欄位 `note`、`noteTime`（MINOR：只有新增，舊資料原樣可用） | — |
+| 2.2.0 | 0.11.0 以後 | 新增資料夾：紀錄的 `folderId`、`folderTime`，snapshot 的 `folders`（MINOR：只有新增，舊資料視為沒有資料夾）。0.11.0 還沒發佈前就調版號，避免它的 Release PR 先合併時兩種格式共用 2.1.0 | — |
 | 2.0.0 | 0.8.0 | 開始採用這份文件的策略（0.8.0、0.9.0 記為 `schemaVersion: 2`，0.10.0 起加上 `dataVersion`）；0.10.0 起本機只存一份 `history` | 1 → 2：`@shared` 裡沒有來源或來源是 `ani-gamer` 的紀錄改成 `anime1`（還原被 ≤0.5.0 剝掉來源的副本） |

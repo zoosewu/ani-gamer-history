@@ -1,6 +1,7 @@
 import { store } from '@/pages/redux/store'
 import { SchemaTooNewError } from '@/history/merge'
 import { mergeHistory } from '@/pages/redux/animeHistorySlice'
+import { mergeFolders } from '@/pages/redux/folderSlice'
 import { syncFinished, syncStarted } from '@/pages/redux/syncSlice'
 import { describeLock } from '@/pages/redux/storageSlice'
 import { AdapterSettings, CloudAdapterDefinition, exportAdapterSettings } from './adapter'
@@ -12,8 +13,11 @@ import { createSingleFlight, pullFrom, pushTo, syncWith, SyncDeps } from './sync
 
 // 本機資料的進出口：一律透過 Redux store，外部資料一律合併進來
 const deps: SyncDeps = {
-  getHistory: () => store.getState().animeHistory,
-  applyHistory: (history) => { store.dispatch(mergeHistory(history)) }
+  getData: () => ({ history: store.getState().animeHistory, folders: store.getState().folders }),
+  applyData: ({ history, folders }) => {
+    store.dispatch(mergeHistory(history))
+    store.dispatch(mergeFolders(folders))
+  }
 }
 
 const UPDATE_DELAY_MS = 2000

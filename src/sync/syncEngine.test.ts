@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Anime, AnimeHistory, HistorySnapshot } from '@/history/types'
-import { createSnapshot, mergeHistory, parseSnapshot, SchemaTooNewError } from '@/history/merge'
+import { Anime, AnimeHistory, FolderHistory, HistorySnapshot } from '@/history/types'
+import { createSnapshot, mergeData, mergeHistory, parseSnapshot, SchemaTooNewError } from '@/history/merge'
+import { mergeFolderHistory } from '@/history/folders'
 import { ConflictError, HistoryAdapter } from './adapter'
 import { createSingleFlight, pullFrom, pushTo, syncWith, SyncDeps } from './syncEngine'
 
@@ -8,15 +9,23 @@ const anime = (title: string, timestamp: number): Anime => ({
   id: '1', timestamp, title, episodePicUrl: '', animePicUrl: '', episode: '1', videoWatchTime: 0, videoTotalTime: 0
 })
 
-const createLocal = (initial: AnimeHistory): SyncDeps & { history: AnimeHistory } => {
+const createLocal = (initial: AnimeHistory, folders: FolderHistory = {}): SyncDeps & { history: AnimeHistory, folders: FolderHistory } => {
   const local = {
     history: mergeHistory(initial),
-    getHistory: () => local.history,
-    applyHistory: (history: AnimeHistory) => { local.history = mergeHistory(local.history, history) },
+    folders: mergeFolderHistory(folders),
+    getData: () => ({ history: local.history, folders: local.folders }),
+    applyData: (data: { history: AnimeHistory, folders: FolderHistory }) => {
+      const merged = mergeData({ history: local.history, folders: local.folders }, data)
+      local.history = merged.history
+      local.folders = merged.folders
+    },
     now: () => 42
   }
   return local
 }
+
+const folder = (id: string, name: string, time: number): FolderHistory[string][number] =>
+  ({ id, name, nameTime: time, order: 1, orderTime: time, createTime: time })
 
 // 記憶體中的 adapter，可以模擬其他裝置在 load 與 save 之間寫入
 const createMemoryAdapter = (initial: HistorySnapshot | null, beforeSave: Array<(stored: HistorySnapshot | null) => HistorySnapshot | null> = []): HistoryAdapter & { stored: HistorySnapshot | null, loads: number, saves: number } => {
@@ -58,7 +67,7 @@ describe('pullFrom / pushTo', () => {
     const local = createLocal({ alice: [anime('A', 1)] })
     const adapter = createMemoryAdapter(null)
     await pushTo(adapter, local)
-    expect(adapter.stored).toEqual(createSnapshot(local.history, 42))
+    expect(adapter.stored).toEqual(createSnapshot(local.history, 42, local.folders))
   })
 })
 
@@ -96,6 +105,15 @@ describe('syncWith', () => {
     expect(await syncWith(adapter, local)).toEqual({ pushed: false })
     expect(adapter.saves).toBe(0)
     expect(local.history.alice).toHaveLength(1)
+  })
+
+  it('紀錄相同、只有資料夾不同時也會上傳，並合併雲端的資料夾', async () => {
+    const history = { alice: [anime('A', 1)] }
+    const local = createLocal(history, { alice: [folder('f1', '想重看', 5)] })
+    const adapter = createMemoryAdapter(createSnapshot(history, 1, { alice: [folder('f2', '神作', 6)] }))
+    expect(await syncWith(adapter, local)).toEqual({ pushed: true })
+    expect(adapter.stored?.folders.alice.map((item) => item.name)).toEqual(['想重看', '神作'])
+    expect(local.folders.alice.map((item) => item.name)).toEqual(['想重看', '神作'])
   })
 
   it('寫入衝突時重新讀取、合併後再寫入，不遺失其他裝置的資料', async () => {

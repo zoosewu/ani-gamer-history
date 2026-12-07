@@ -16,6 +16,8 @@ const anime1Category = stripScripts(await readFile(new URL('./fixtures/anime1/ca
 const userscript = await readFile(DIST, 'utf8')
 // 目前的資料版本，直接從 build 出來的腳本取出，調版號時測試不用跟著改
 const dataVersion = /"(\d+\.\d+\.\d+)"/.exec(/DATA_VERSION\s*=\s*"\d+\.\d+\.\d+"/.exec(userscript)?.[0] ?? '')?.[1]
+// 比目前腳本新一個 MINOR 的資料版本，用來測試「請更新腳本」
+const newerVersion = (([major, minor]) => `${major}.${Number(minor) + 1}.0`)(dataVersion.split('.'))
 assert.match(dataVersion ?? '', /^\d+\.\d+\.\d+$/, '找不到 DATA_VERSION')
 const requires = [...userscript.matchAll(/^\/\/ @require\s+(\S+)$/gm)].map((match) => match[1])
 const libs = await Promise.all(requires.map(async (url) => {
@@ -589,7 +591,7 @@ try {
     const reopened = await openPage(A, '/')
     await sleep(800)
     assert.equal((await cards(reopened)).filter((title) => title === 'LIAR GAME 詐欺遊戲').length, 1, '重新整理後仍隱藏')
-    assert.deepEqual(await reopened.evaluate(() => window.GM_getValue('preferences', null)), { hiddenSources: ['anime1'], hiddenMarkers: [] })
+    assert.deepEqual(await reopened.evaluate(() => window.GM_getValue('preferences', null)), { hiddenSources: ['anime1'], hiddenMarkers: [], homeTab: 'all' })
     const commits = github.commits.length
     await reopened.locator('.agh-gear').click()
     const dialog2 = dialogOf(reopened)
@@ -621,7 +623,7 @@ try {
     await dialog.getByLabel('在 anime1 顯示上次觀看標記').uncheck()
     await waitFor(async () => await seriesMarks() === 0, '關閉後 anime1 的標記立即消失')
     assert.equal(await series.locator('.agh-bookmark-meta').count(), 0)
-    assert.deepEqual(await home.evaluate(() => window.GM_getValue('preferences', null)), { hiddenSources: [], hiddenMarkers: ['ani-gamer', 'anime1'] })
+    assert.deepEqual(await home.evaluate(() => window.GM_getValue('preferences', null)), { hiddenSources: [], hiddenMarkers: ['ani-gamer', 'anime1'], homeTab: 'all' })
     await sleep(2500)
     assert.equal(github.commits.length, commits, '標記開關只存本機，不應觸發雲端推送')
 
@@ -762,6 +764,127 @@ try {
     await home.close()
   })
 
+  // ---------- 資料夾 ----------
+  const folderNames = async (tab) => await tab.locator('#watched-anime .agh-folder-name').allTextContents()
+  const folderSection = (tab, name) => tab.locator('#watched-anime .agh-folder', { has: tab.locator('.agh-folder-name', { hasText: new RegExp(`^${name}$`) }) })
+  const titlesIn = async (tab, name) => await folderSection(tab, name).locator('.anime-name').allTextContents()
+  const createFolderNamed = async (tab, name) => {
+    await tab.getByRole('button', { name: '新增資料夾' }).click()
+    const input = tab.getByRole('textbox', { name: '新資料夾名稱' })
+    await input.fill(name)
+    await input.press('Enter')
+    await folderSection(tab, name).waitFor()
+  }
+
+  await step('資料夾：「分類」tab 一開始只有未分類；新增、重新命名資料夾；重新整理後保留選的 tab', async () => {
+    const home = await openPage(A, '/')
+    await waitFor(async () => (await cards(home)).length > 2, '首頁顯示多張卡片')
+    const all = (await cards(home)).length
+    assert.equal(await home.locator('#watched-anime .agh-drag-handle').count(), 0, '「全部」不顯示拖曳圖示')
+    await home.getByRole('tab', { name: '分類' }).click()
+    assert.deepEqual(await folderNames(home), ['未分類'])
+    assert.equal((await titlesIn(home, '未分類')).length, all, '一開始全部都在未分類')
+    assert.equal(await folderSection(home, '未分類').locator('.agh-folder-handle').count(), 0, '未分類不能拖曳')
+    assert.equal(await folderSection(home, '未分類').getByRole('button', { name: /刪除資料夾/ }).count(), 0, '未分類不能刪除')
+    const commits = github.commits.length
+    await createFolderNamed(home, '想重看')
+    await createFolderNamed(home, '神作')
+    // 空白名稱不建立
+    await home.getByRole('button', { name: '新增資料夾' }).click()
+    await home.getByRole('textbox', { name: '新資料夾名稱' }).press('Enter')
+    assert.deepEqual(await folderNames(home), ['未分類', '想重看', '神作'])
+    await folderSection(home, '神作').getByRole('button', { name: '重新命名 神作' }).click()
+    const rename = home.getByRole('textbox', { name: '資料夾名稱', exact: true })
+    await rename.fill('神作中的神作')
+    await rename.press('Enter')
+    await waitFor(async () => (await folderNames(home)).includes('神作中的神作'), '重新命名')
+    assert.ok(await folderSection(home, '想重看').locator('.agh-folder-empty', { hasText: '把動畫拖曳到這裡' }).isVisible())
+    const stored = (await localSnapshot(home)).folders.tester
+    assert.deepEqual(stored.map((item) => item.name).sort(), ['想重看', '神作中的神作'])
+    await waitFor(() => github.commits.length > commits && (remoteSnapshot().folders?.tester ?? []).length === 2, '資料夾推送到雲端', 8000)
+    await home.close()
+
+    const again = await openPage(A, '/')
+    await again.getByRole('tab', { name: '分類', selected: true }).waitFor()
+    assert.deepEqual(await folderNames(again), ['未分類', '想重看', '神作中的神作'])
+    await again.close()
+  })
+
+  await step('資料夾：只有按住拖曳圖示才能把動畫拖進資料夾，移動後推送到雲端', async () => {
+    const home = await openPage(A, '/')
+    await folderSection(home, '想重看').waitFor()
+    const [title] = await titlesIn(home, '未分類')
+    const target = folderSection(home, '想重看')
+    // 拖卡片的其他地方（連結）不會移動
+    await card(home, title).locator('.content-block').dragTo(target)
+    await sleep(300)
+    assert.equal((await titlesIn(home, '想重看')).length, 0, '拖卡片本身不應移動')
+    const commits = github.commits.length
+    await card(home, title).hover()
+    await card(home, title).locator('.agh-drag-handle').dragTo(target)
+    await waitFor(async () => (await titlesIn(home, '想重看')).includes(title), `${title} 移到想重看`)
+    assert.equal((await titlesIn(home, '未分類')).includes(title), false)
+    const folderId = (await localSnapshot(home)).folders.tester.find((item) => item.name === '想重看').id
+    assert.equal((await localHistory(home)).tester.find((item) => item.title === title).folderId, folderId)
+    await waitFor(() => github.commits.length > commits && remoteList().find((item) => item.title === title)?.folderId === folderId, '移動推送到雲端', 8000)
+    // 「全部」仍然顯示全部
+    await home.getByRole('tab', { name: '全部' }).click()
+    assert.ok((await cards(home)).includes(title))
+    await home.getByRole('tab', { name: '分類' }).click()
+    await home.screenshot({ path: `${OUT}11-folders.png`, fullPage: true })
+    await home.close()
+  })
+
+  await step('資料夾：拖曳圖示調整順序，未分類永遠在最上面', async () => {
+    const home = await openPage(A, '/')
+    await folderSection(home, '神作中的神作').waitFor()
+    const handle = (name) => folderSection(home, name).locator('.agh-folder-handle')
+    // 放在「想重看」的上半部：排到它前面
+    await handle('神作中的神作').dragTo(folderSection(home, '想重看'), { targetPosition: { x: 40, y: 8 } })
+    await waitFor(async () => (await folderNames(home)).join() === '未分類,神作中的神作,想重看', '調整順序')
+    // 放在未分類上：排到第一個自訂資料夾，不會跑到未分類上面
+    await handle('想重看').dragTo(folderSection(home, '未分類'), { targetPosition: { x: 40, y: 8 } })
+    await waitFor(async () => (await folderNames(home)).join() === '未分類,想重看,神作中的神作', '排到未分類下方')
+    await home.close()
+    const again = await openPage(A, '/')
+    await waitFor(async () => (await folderNames(again)).join() === '未分類,想重看,神作中的神作', '重新整理後保留順序')
+    await again.close()
+  })
+
+  await step('資料夾：搜尋時只顯示有符合結果的資料夾', async () => {
+    const home = await openPage(A, '/')
+    await folderSection(home, '想重看').waitFor()
+    const [title] = await titlesIn(home, '想重看')
+    await home.locator('#watched-anime .agh-search').fill(title)
+    await waitFor(async () => (await folderNames(home)).includes('想重看') && !(await folderNames(home)).includes('神作中的神作'), '只剩有結果的資料夾')
+    await home.locator('#watched-anime .agh-search').fill('不存在的關鍵字')
+    await home.locator('#watched-anime .agh-empty', { hasText: '找不到符合的紀錄' }).waitFor()
+    await home.close()
+  })
+
+  await step('資料夾：另一台電腦同步後看到相同的資料夾與分類；刪除資料夾後動畫移回未分類並同步', async () => {
+    await runMenu(bHome, '↻ 立即同步')
+    await waitFor(async () => ((await localSnapshot(bHome)).folders?.tester ?? []).length === 2, 'B 同步到資料夾', 10000)
+    // 前面的步驟在 B 留下開著的設定視窗
+    if (await dialogOf(bHome).count() > 0) await bHome.keyboard.press('Escape')
+    await bHome.locator('dialog.agh-dialog').waitFor({ state: 'detached' })
+    await bHome.getByRole('tab', { name: '分類' }).click()
+    await waitFor(async () => (await folderNames(bHome)).join() === '未分類,想重看,神作中的神作', 'B 的資料夾順序相同')
+    const [title] = await titlesIn(bHome, '想重看')
+    assert.ok(title !== undefined, 'B 的想重看裡有動畫')
+
+    const home = await openPage(A, '/')
+    await folderSection(home, '想重看').waitFor()
+    await folderSection(home, '想重看').getByRole('button', { name: '刪除資料夾 想重看' }).click()
+    await waitFor(async () => !(await folderNames(home)).includes('想重看'), 'A 刪除資料夾')
+    assert.ok((await titlesIn(home, '未分類')).includes(title), '動畫移回未分類')
+    await waitFor(() => remoteList().find((item) => item.title === title)?.folderId === '', '刪除推送到雲端', 8000)
+    await runMenu(bHome, '↻ 立即同步')
+    await waitFor(async () => (await folderNames(bHome)).join() === '未分類,神作中的神作', 'B 同步後資料夾也刪除', 10000)
+    assert.ok((await titlesIn(bHome, '未分類')).includes(title))
+    await home.close()
+  })
+
   await step('資料版本：只有舊欄位（含被舊版剝掉來源的 anime1 副本）的電腦更新後只顯示一筆，只剩一份含版本號的資料', async () => {
     const D = await newMachine('D')
     const reported = { id: '29681', title: '暴怒千金發誓復仇。 ～憑藉魔導書之力打垮祖國～', timestamp: now - 1000, episode: '5b', episodePicUrl: '', animePicUrl: '', videoWatchTime: 1.203466, videoTotalTime: 1425.024 }
@@ -784,7 +907,7 @@ try {
 
   await step('資料版本：雲端資料由更新版本建立時顯示「無法同步」與「請更新腳本」連結，不合併也不寫回', async () => {
     const original = github.files.get(REMOTE_KEY)
-    const newer = { ...JSON.parse(original.text), dataVersion: '2.2.0', schemaVersion: 3 }
+    const newer = { ...JSON.parse(original.text), dataVersion: newerVersion, schemaVersion: 3 }
     newer.history.tester = [...(newer.history.tester ?? []), { source: 'ani-gamer', id: '999', title: '未來版本的紀錄', timestamp: now, episode: '1', episodePicUrl: '', animePicUrl: '', videoWatchTime: 0, videoTotalTime: 1 }]
     github.files.set(REMOTE_KEY, { sha: original.sha, text: JSON.stringify(newer) })
     const commits = github.commits.length
@@ -811,12 +934,12 @@ try {
 
   await step('資料版本：本機資料由較新版本建立時拒絕使用：首頁提示更新、不顯示清單、不寫入本機、不發雲端請求', async () => {
     const E = await newMachine('E')
-    const newer = JSON.stringify({ app: 'ani-gamer-history', dataVersion: '2.2.0', schemaVersion: 3, exportedAt: 1, history: { tester: [{ source: 'ani-gamer', id: '1', title: '未來版本的紀錄', timestamp: now, episode: '1', episodePicUrl: '', animePicUrl: '', videoWatchTime: 0, videoTotalTime: 1, note: '新欄位' }] } })
+    const newer = JSON.stringify({ app: 'ani-gamer-history', dataVersion: newerVersion, schemaVersion: 3, exportedAt: 1, history: { tester: [{ source: 'ani-gamer', id: '1', title: '未來版本的紀錄', timestamp: now, episode: '1', episodePicUrl: '', animePicUrl: '', videoWatchTime: 0, videoTotalTime: 1, note: '新欄位' }] } })
     E.gmValues.set(HISTORY_KEY, newer)
     E.gmValues.set('syncSettings', { adapterId: 'github-repo', autoSync: true, adapters: { 'github-repo': { token: 'good-token', repository: 'me/data' } } })
     const responses = github.responses.length
     const tab = await openPage(E, '/')
-    await tab.locator('#watched-anime .agh-empty', { hasText: '資料版本 2.2.0' }).waitFor()
+    await tab.locator('#watched-anime .agh-empty', { hasText: `資料版本 ${newerVersion}` }).waitFor()
     assert.equal(await tab.locator('#watched-anime .agh-empty a').textContent(), '請更新腳本')
     assert.equal(await tab.locator('#watched-anime .continue-watch-card').count(), 0)
     assert.equal(await tab.locator('.agh-sync-indicator').textContent(), '無法使用請更新腳本')
@@ -852,6 +975,7 @@ try {
   })
 
   await step('B 中斷同步：清除 Token、首頁狀態消失；手機寬度版面截圖', async () => {
+    if (await dialogOf(bHome).count() === 0) await bHome.locator('.agh-gear').click()
     const dialog = dialogOf(bHome)
     await dialog.locator('.agh-nav-item', { hasText: '同步狀態' }).click()
     await dialog.getByRole('button', { name: '中斷同步' }).click()

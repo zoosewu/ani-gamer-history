@@ -3,10 +3,11 @@ import { Anime, AnimeHistory, SNAPSHOT_APP } from '../types'
 import { createSnapshot, loadSnapshotHistory, mergeHistory, normalizeHistory, parseSnapshot } from '../merge'
 import { CURRENT_DATA_VERSION, DataVersion, formatDataVersion, legacySchemaVersion, parseDataVersion } from '../dataVersion'
 import { animeKey } from '../source'
-import { bucketOf, currentFixture, fullAnime } from './fixtures'
+import { bucketOf, currentFixture, currentFolders, fullAnime } from './fixtures'
 import { loadReleases, ReleasedHistory } from './releases'
 import { v1 } from './v1'
 import { v2 } from './v2'
+import { v21 } from './v21'
 
 // 已發佈版本與目前程式碼的相容性測試，規則見 docs/schema-version.md
 
@@ -18,7 +19,7 @@ interface FrozenFixture {
 }
 
 // 每個舊的 MAJOR.MINOR 一份凍結的測試資料；調資料版本時要為舊版本加一份
-const frozenFixtures: FrozenFixture[] = [v1, v2]
+const frozenFixtures: FrozenFixture[] = [v1, v2, v21]
 
 const minorKey = ({ major, minor }: DataVersion): string => `${major}.${minor}`
 const compareMinor = (a: DataVersion, b: DataVersion): number => a.major !== b.major ? a.major - b.major : a.minor - b.minor
@@ -72,7 +73,7 @@ describe.each(frozenFixtures.map((fixture): [string, FrozenFixture] => [fixture.
 
 describe.each(byTag(releases.filter((release) => compareMinor(release.dataVersion, CURRENT_DATA_VERSION) < 0)))('%s：較舊的資料版本', (_tag, release) => {
   it('拒絕讀取目前版本的資料，不會合併後寫回', () => {
-    const snapshot = json(createSnapshot(currentFixture(), 1))
+    const snapshot = json(createSnapshot(currentFixture(), 1, currentFolders()))
     expect(() => release.parseSnapshot(snapshot)).toThrow()
   })
 
@@ -90,8 +91,9 @@ describe.each(byTag(releases.filter((release) => compareMinor(release.dataVersio
 
 describe.each(byTag(releases.filter((release) => compareMinor(release.dataVersion, CURRENT_DATA_VERSION) === 0)))('%s：相同的資料版本', (_tag, release) => {
   it('目前版本的資料經過這個版本讀寫後完全相同', () => {
-    const snapshot = createSnapshot(currentFixture(), 1)
-    const written = json(release.createSnapshot(release.parseSnapshot(json(snapshot)).history, 1))
+    const snapshot = createSnapshot(currentFixture(), 1, currentFolders())
+    const parsed = release.parseSnapshot(json(snapshot))
+    const written = json(release.createSnapshot(parsed.history, 1, parsed.folders))
     expect(parseSnapshot(written)).toEqual(snapshot)
   })
 

@@ -4,6 +4,8 @@ import { Anime, AnimeHistory, AnimeSource } from '@/history/types'
 import { mergeHistory as merge, normalizeAnime } from '@/history/merge'
 import { sourceOf } from '@/history/source'
 import { initialLocalHistory } from '@/history/localStore'
+import { DEFAULT_FOLDER_ID } from '@/history/folders'
+import { folderRemoved } from './folderSlice'
 
 export interface RecordWatchPayload {
   userId: string
@@ -22,6 +24,8 @@ interface AnimeTitlePayload {
 type TimedPayload = AnimeTitlePayload & { time: number }
 
 type NotePayload = AnimeTitlePayload & { note: string }
+
+type FolderPayload = AnimeTitlePayload & { folderId: string }
 
 const withTime = (payload: AnimeTitlePayload): { payload: TimedPayload } => ({ payload: { ...payload, time: Date.now() } })
 
@@ -52,6 +56,8 @@ export const animeHistorySlice = createSlice({
         favoriteTime: existing?.favoriteTime,
         note: existing?.note,
         noteTime: existing?.noteTime,
+        folderId: existing?.folderId,
+        folderTime: existing?.folderTime,
         removeTime: existing?.removeTime
       })
       state[userId] = [record, ...list.filter((item) => !isSame(item))]
@@ -76,6 +82,13 @@ export const animeHistorySlice = createSlice({
       },
       prepare: (payload: NotePayload) => ({ payload: { ...payload, time: Date.now() } })
     },
+    // 移到資料夾；DEFAULT_FOLDER_ID（空字串）是移回預設資料夾，一樣要記下時間才能同步出去
+    animeFolderSet: {
+      reducer: (state, action: PayloadAction<FolderPayload & { time: number }>) => {
+        updateAnime(state, action.payload, (anime) => ({ ...anime, folderId: action.payload.folderId, folderTime: action.payload.time }))
+      },
+      prepare: (payload: FolderPayload) => ({ payload: { ...payload, time: Date.now() } })
+    },
     // 合併其他分頁、雲端或匯入的資料；內容沒變時維持原本的 state
     mergeHistory: (state, action: PayloadAction<AnimeHistory>) => {
       const base = current(state)
@@ -83,9 +96,19 @@ export const animeHistorySlice = createSlice({
       if (JSON.stringify(merged) === JSON.stringify(base)) return
       return merged
     }
+  },
+  extraReducers: (builder) => {
+    // 刪除資料夾：裡面的動畫移回預設資料夾。沒登入時建立的資料夾也可能放了動畫瘋以外的紀錄，所以每個分區都要檢查
+    builder.addCase(folderRemoved, (state, { payload }) => {
+      Object.values(state).forEach((list) => {
+        list.forEach((anime, index) => {
+          if (anime.folderId === payload.id) list[index] = normalizeAnime({ ...anime, folderId: DEFAULT_FOLDER_ID, folderTime: payload.time })
+        })
+      })
+    })
   }
 })
 
-export const { recordWatch, removeAnime, toggleFavorite, noteSet, mergeHistory } = animeHistorySlice.actions
+export const { recordWatch, removeAnime, toggleFavorite, noteSet, animeFolderSet, mergeHistory } = animeHistorySlice.actions
 
 export default animeHistorySlice.reducer

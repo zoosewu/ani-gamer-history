@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
-import { AnimeHistory } from '../types'
+import { AnimeHistory, FolderHistory } from '../types'
 import { DataVersion, fromSchemaVersion, parseDataVersion } from '../dataVersion'
 
 // 從 git tag 取出已發佈版本真實的紀錄處理程式碼，給相容性測試使用（見 docs/schema-version.md）。
@@ -15,6 +15,7 @@ export interface ReleasedSnapshot {
   schemaVersion: number
   exportedAt: number
   history: AnimeHistory
+  folders?: FolderHistory // 2.2.0 起
 }
 
 // 每個 tag 的 src/history/merge.ts 與 types.ts 必須提供這些匯出；之後若搬移或改名，要在這裡依版本對應
@@ -22,7 +23,7 @@ interface ReleasedModule {
   DATA_VERSION?: string // 0.10.0 起
   SNAPSHOT_SCHEMA_VERSION?: number // 0.9.0 以前
   parseSnapshot: (value: unknown) => ReleasedSnapshot
-  createSnapshot: (history: AnimeHistory, exportedAt?: number) => ReleasedSnapshot
+  createSnapshot: (history: AnimeHistory, exportedAt?: number, folders?: FolderHistory) => ReleasedSnapshot
   mergeHistory: (...histories: AnimeHistory[]) => AnimeHistory
   normalizeHistory: (history: AnimeHistory) => AnimeHistory
 }
@@ -32,7 +33,7 @@ export interface ReleasedHistory {
   // 這個版本讀寫的資料版本
   dataVersion: DataVersion
   parseSnapshot: (value: unknown) => ReleasedSnapshot
-  createSnapshot: (history: AnimeHistory, exportedAt?: number) => ReleasedSnapshot
+  createSnapshot: (history: AnimeHistory, exportedAt?: number, folders?: FolderHistory) => ReleasedSnapshot
   mergeHistory: (...histories: AnimeHistory[]) => AnimeHistory
   normalizeHistory: (history: AnimeHistory) => AnimeHistory
 }

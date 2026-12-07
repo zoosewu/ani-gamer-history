@@ -6,9 +6,13 @@ export interface Preferences {
   hiddenSources: string[]
   // 不在該網站頁面上畫「上次觀看」標記的來源
   hiddenMarkers: string[]
+  // 首頁「本機歷史紀錄」上次選的 tab
+  homeTab: HomeTab
 }
 
-export const defaultPreferences: Preferences = { hiddenSources: [], hiddenMarkers: [] }
+export type HomeTab = 'all' | 'folders'
+
+export const defaultPreferences: Preferences = { hiddenSources: [], hiddenMarkers: [], homeTab: 'all' }
 
 // 各欄位分別容錯，一個欄位格式不對不會連帶清掉其他設定
 const parseSources = (value: unknown): string[] =>
@@ -16,8 +20,8 @@ const parseSources = (value: unknown): string[] =>
 
 export const parsePreferences = (value: unknown): Preferences => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return defaultPreferences
-  const { hiddenSources, hiddenMarkers } = value as { hiddenSources?: unknown, hiddenMarkers?: unknown }
-  return { hiddenSources: parseSources(hiddenSources), hiddenMarkers: parseSources(hiddenMarkers) }
+  const { hiddenSources, hiddenMarkers, homeTab } = value as { hiddenSources?: unknown, hiddenMarkers?: unknown, homeTab?: unknown }
+  return { hiddenSources: parseSources(hiddenSources), hiddenMarkers: parseSources(hiddenMarkers), homeTab: homeTab === 'folders' ? 'folders' : 'all' }
 }
 
 export const isSourceVisible = (preferences: Preferences, source: string): boolean =>

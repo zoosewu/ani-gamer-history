@@ -1,38 +1,41 @@
-import { AnimeHistory } from '@/history/types'
-import { createSnapshot, isSameHistory } from '@/history/merge'
+import { HistoryData, HistorySnapshot } from '@/history/types'
+import { createDataSnapshot, isSameData } from '@/history/merge'
 import { ConflictError, HistoryAdapter } from './adapter'
 
 export interface SyncDeps {
-  getHistory: () => AnimeHistory
+  // 紀錄與資料夾
+  getData: () => HistoryData
   // 把外部資料合併進本機（不是覆蓋）
-  applyHistory: (history: AnimeHistory) => void
+  applyData: (data: HistoryData) => void
   now?: () => number
 }
 
 const MAX_ATTEMPTS = 3
 
+const dataOf = ({ history, folders }: HistorySnapshot): HistoryData => ({ history, folders })
+
 // 資料進來：讀取後合併進本機。回傳是否有讀到資料
 export const pullFrom = async (adapter: HistoryAdapter, deps: SyncDeps): Promise<boolean> => {
   const snapshot = await adapter.load()
   if (snapshot === null) return false
-  deps.applyHistory(snapshot.history)
+  deps.applyData(dataOf(snapshot))
   return true
 }
 
 // 資料出去：把本機資料整份寫到目的地
 export const pushTo = async (adapter: HistoryAdapter, deps: SyncDeps): Promise<void> => {
-  await adapter.save(createSnapshot(deps.getHistory(), (deps.now ?? Date.now)()))
+  await adapter.save(createDataSnapshot(deps.getData(), (deps.now ?? Date.now)()))
 }
 
 // 雙向同步：讀取 → 合併進本機 → 有差異才寫回；衝突時重新來過
 export const syncWith = async (adapter: HistoryAdapter, deps: SyncDeps, maxAttempts = MAX_ATTEMPTS): Promise<{ pushed: boolean }> => {
   for (let attempt = 1; ; attempt++) {
     const remote = await adapter.load()
-    if (remote !== null) deps.applyHistory(remote.history)
-    const local = deps.getHistory()
-    if (remote !== null && isSameHistory(local, remote.history)) return { pushed: false }
+    if (remote !== null) deps.applyData(dataOf(remote))
+    const local = deps.getData()
+    if (remote !== null && isSameData(local, dataOf(remote))) return { pushed: false }
     try {
-      await adapter.save(createSnapshot(local, (deps.now ?? Date.now)()))
+      await adapter.save(createDataSnapshot(local, (deps.now ?? Date.now)()))
       return { pushed: true }
     } catch (error) {
       if (!(error instanceof ConflictError) || attempt >= maxAttempts) throw error
