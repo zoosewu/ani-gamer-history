@@ -1,4 +1,5 @@
-import { Anime, AnimeHistory, AnimeSource, DATA_VERSION, HistorySnapshot, SNAPSHOT_APP } from './types'
+import { Anime, AnimeHistory, AnimeSource, DATA_VERSION, FolderHistory, HistoryData, HistorySnapshot, SNAPSHOT_APP } from './types'
+import { mergeFolderHistory, normalizeFolderHistory, readFolderHistory } from './folders'
 import { animeKey, DEFAULT_SOURCE, sourceOf } from './source'
 import { upgradeHistory } from './migrations'
 import { DataVersion, formatDataVersion, fromSchemaVersion, isNewerThanSupported, legacySchemaVersion, parseDataVersion } from './dataVersion'
@@ -7,6 +8,8 @@ import { DataVersion, formatDataVersion, fromSchemaVersion, isNewerThanSupported
 // - 觀看進度：取 timestamp 較大者
 // - 最愛：取 (favoriteTime, isFavorite) 字典序較大者
 // - 刪除：removeTime 取最大值；刪除後再次觀看（timestamp 較新）即視為恢復
+// - 備註：取 (noteTime, note) 字典序較大者
+// - 資料夾：取 (folderTime, folderId) 字典序較大者；資料夾本身的規則見 folders.ts
 
 export const isRemoved = (anime: Anime): boolean =>
   anime.removeTime != null && anime.removeTime >= anime.timestamp
@@ -48,6 +51,14 @@ export const normalizeAnime = (anime: Anime): Anime => {
   } else if (text(anime.note) !== '') {
     normalized.note = text(anime.note)
   }
+  const folderTime = finite(anime.folderTime)
+  if (folderTime > 0) {
+    // 空字串代表移回預設資料夾，要保留下來才能同步
+    normalized.folderId = text(anime.folderId)
+    normalized.folderTime = folderTime
+  } else if (text(anime.folderId) !== '') {
+    normalized.folderId = text(anime.folderId)
+  }
   if (anime.removeTime != null && Number.isFinite(anime.removeTime)) {
     normalized.removeTime = anime.removeTime
   }
@@ -77,6 +88,13 @@ const pickNote = (a: Anime, b: Anime): Anime => {
   return text(a.note) >= text(b.note) ? a : b
 }
 
+const pickFolder = (a: Anime, b: Anime): Anime => {
+  const aTime = a.folderTime ?? 0
+  const bTime = b.folderTime ?? 0
+  if (aTime !== bTime) return aTime > bTime ? a : b
+  return text(a.folderId) >= text(b.folderId) ? a : b
+}
+
 const maxRemoveTime = (a: Anime, b: Anime): number | undefined => {
   if (a.removeTime == null) return b.removeTime
   if (b.removeTime == null) return a.removeTime
@@ -89,6 +107,7 @@ export const mergeAnime = (left: Anime, right: Anime): Anime => {
   const progress = pickProgress(a, b)
   const favorite = pickFavorite(a, b)
   const note = pickNote(a, b)
+  const folder = pickFolder(a, b)
   return normalizeAnime({
     ...progress,
     // 另一邊可能是較舊、還沒有 seriesId 的紀錄
@@ -97,6 +116,8 @@ export const mergeAnime = (left: Anime, right: Anime): Anime => {
     favoriteTime: favorite.favoriteTime,
     note: note.note,
     noteTime: note.noteTime,
+    folderId: folder.folderId,
+    folderTime: folder.folderTime,
     removeTime: maxRemoveTime(a, b)
   })
 }
@@ -132,13 +153,27 @@ export const normalizeHistory = (history: AnimeHistory): AnimeHistory => mergeHi
 export const isSameHistory = (a: AnimeHistory, b: AnimeHistory): boolean =>
   JSON.stringify(normalizeHistory(a)) === JSON.stringify(normalizeHistory(b))
 
-export const createSnapshot = (history: AnimeHistory, exportedAt = Date.now()): HistorySnapshot => ({
+export const mergeData = (...data: HistoryData[]): HistoryData => ({
+  history: mergeHistory(...data.map((item) => item.history)),
+  folders: mergeFolderHistory(...data.map((item) => item.folders))
+})
+
+export const isSameData = (a: HistoryData, b: HistoryData): boolean =>
+  isSameHistory(a.history, b.history) &&
+  JSON.stringify(normalizeFolderHistory(a.folders)) === JSON.stringify(normalizeFolderHistory(b.folders))
+
+// folders 放在最後一個參數，相容性測試對已發佈版本的呼叫方式（history, exportedAt）不變
+export const createSnapshot = (history: AnimeHistory, exportedAt = Date.now(), folders: FolderHistory = {}): HistorySnapshot => ({
   app: SNAPSHOT_APP,
   dataVersion: DATA_VERSION,
   schemaVersion: legacySchemaVersion(),
   exportedAt,
-  history: normalizeHistory(history)
+  history: normalizeHistory(history),
+  folders: normalizeFolderHistory(folders)
 })
+
+export const createDataSnapshot = (data: HistoryData, exportedAt = Date.now()): HistorySnapshot =>
+  createSnapshot(data.history, exportedAt, data.folders)
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -207,11 +242,14 @@ export const loadHistoryAt = (version: DataVersion, value: unknown): AnimeHistor
 const isSnapshot = (value: unknown): value is Record<string, unknown> => isRecord(value) && value.app === SNAPSHOT_APP
 
 // 雲端檔案與 JSON 匯入。接受 HistorySnapshot，也接受雲端同步之前直接存放的 AnimeHistory
+// 資料夾是 2.2.0 才有的欄位，較舊的資料沒有它；格式不對的項目略過
 export const parseSnapshot = (value: unknown): HistorySnapshot => isSnapshot(value)
-  ? createSnapshot(parseHistoryAt(readDataVersion(value), value.history), finite(value.exportedAt))
+  ? createSnapshot(parseHistoryAt(readDataVersion(value), value.history), finite(value.exportedAt), readFolderHistory(value.folders))
   : createSnapshot(parseHistoryAt(LEGACY_RAW_VERSION, value), 0)
 
 // 本機儲存的 snapshot：版本檢查與雲端相同，內容寬鬆處理
-export const loadSnapshotHistory = (value: unknown): AnimeHistory => isSnapshot(value)
-  ? loadHistoryAt(readDataVersion(value), value.history)
-  : loadHistoryAt(LEGACY_RAW_VERSION, value)
+export const loadSnapshotData = (value: unknown): HistoryData => isSnapshot(value)
+  ? { history: loadHistoryAt(readDataVersion(value), value.history), folders: readFolderHistory(value.folders) }
+  : { history: loadHistoryAt(LEGACY_RAW_VERSION, value), folders: {} }
+
+export const loadSnapshotHistory = (value: unknown): AnimeHistory => loadSnapshotData(value).history

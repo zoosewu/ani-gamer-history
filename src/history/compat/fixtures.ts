@@ -1,4 +1,4 @@
-import { Anime, AnimeHistory, AnimeSource, SHARED_BUCKET } from '../types'
+import { Anime, AnimeHistory, AnimeSource, Folder, FolderHistory, SHARED_BUCKET } from '../types'
 
 // 目前資料格式的完整測試資料。型別會強迫這份資料跟著 Anime 與 AnimeSource 更新：
 // 新增欄位或來源時沒有補上，tsc（npm run build）就會失敗；補上之後，同版本號的已發佈版本若會丟掉它，相容性測試就會失敗。
@@ -26,7 +26,9 @@ export const fullAnime: { [S in AnimeSource]: Required<Anime> & { source: S } } 
     favoriteTime: 1788000000000,
     removeTime: 1787000000000,
     note: '第 1 季最後三集最精彩，\n魔法戰鬥的作畫很誇張',
-    noteTime: 1788500000000
+    noteTime: 1788500000000,
+    folderId: 'folder-rewatch',
+    folderTime: 1788600000000
   },
   anime1: {
     source: 'anime1',
@@ -43,7 +45,33 @@ export const fullAnime: { [S in AnimeSource]: Required<Anime> & { source: S } } 
     favoriteTime: 1789000000001,
     removeTime: 1789000000002,
     note: 'anime1 的備註：看到第 5 集',
-    noteTime: 1789600000000
+    noteTime: 1789600000000,
+    folderId: 'folder-rewatch',
+    folderTime: 1789600000001
+  }
+}
+
+// 所有欄位都填滿的資料夾；新增欄位時沒有補上，tsc 一樣會失敗
+export const fullFolder: Required<Folder> = {
+  id: 'folder-rewatch',
+  name: '想重看',
+  nameTime: 1788000000003,
+  order: 1.5,
+  orderTime: 1788000000004,
+  createTime: 1788000000000,
+  removeTime: 1789000000000
+}
+
+export const currentFolders = (): FolderHistory => {
+  const { removeTime, ...active } = fullFolder
+  return {
+    tester: [
+      // 已刪除的資料夾仍要保留，刪除才能同步出去
+      fullFolder,
+      { ...active, id: 'folder-favorite', name: '神作', order: 0.25 }
+    ],
+    [SHARED_BUCKET]: [{ ...active, id: 'folder-shared', name: '沒登入時建立的資料夾' }],
+    'another-user': [{ ...active, id: 'folder-other', name: '另一位使用者的資料夾' }]
   }
 }
 
@@ -71,6 +99,8 @@ export const currentFixture = (): AnimeHistory => {
     add(bucket, { ...minimal(full), title: `${full.title}（取消最愛）`, timestamp: full.timestamp - 30, isFavorite: false, favoriteTime: full.timestamp - 5 })
     // 兩個來源都有的同名紀錄
     add(bucket, { ...minimal(full), title: '同名動畫', timestamp: full.timestamp - 40 })
+    // 從資料夾移回未分類：空字串也要保留時間
+    add(bucket, { ...minimal(full), title: `${full.title}（移回未分類）`, timestamp: full.timestamp - 50, folderId: '', folderTime: full.timestamp - 45 })
   })
   add('another-user', { ...fullAnime['ani-gamer'], title: '另一位使用者的紀錄' })
   return history
