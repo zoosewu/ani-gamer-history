@@ -73,4 +73,8 @@ PR 請用 **Squash merge** 合併。一個 PR 可以包含多個 commit：開 PR
 - [X] 設定頁面可以啟用/關閉相關功能
 - [ ] 其他同步平台（例如 Gist）
 # 授權
-程式碼以 [GNU AGPL-3.0-only](LICENSE) 授權。執行時由 CDN 載入的 React、rxjs、lodash 依其各自的授權。
+本專案以 [AGPL-3.0](LICENSE) 授權。如需以 AGPL-3.0 以外的條款使用（例如閉源的商業產品），可另外取得商業授權，請透過 [GitHub Issues](https://github.com/zoosewu/ani-gamer-history/issues) 聯絡。
+
+執行時由 CDN 載入的 React、rxjs、lodash 依其各自的授權。
+
+發 PR 前請先閱讀 [CONTRIBUTING.md](CONTRIBUTING.md) 的貢獻授權。
