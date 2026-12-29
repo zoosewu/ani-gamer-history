@@ -113,9 +113,12 @@
   background: var(--agh-subtle-bg);
 }
 
+/* 先留好 16:10 的位置，圖片載入前顯示底色，載入後版面不移動 */
 .agh-project-cover {
   width: 100%;
+  height: auto;
   aspect-ratio: 16 / 10;
+  background: var(--agh-subtle-bg);
   margin-bottom: 4px;
   border-radius: 4px;
   object-fit: cover;

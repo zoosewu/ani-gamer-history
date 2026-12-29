@@ -49,12 +49,21 @@ const aboutResponses = {
       tagline: { 'zh-TW': `${id} 的介紹`, en: id },
       platforms: ['windows', 'toaster'],
       links: { repo: `https://github.com/zoosewu/${id}` },
-      screenshots: []
+      // 封面要用小圖，不能用 screenshots 的原圖
+      thumbnail: id === 'zoo-type' ? { src: { 'zh-TW': `https://example.com/${id}-zh.jpg?v=1`, en: `https://example.com/${id}.jpg?v=1` }, width: 320, height: 200 } : null,
+      screenshots: [{ src: { 'zh-TW': `https://example.com/${id}-full.png`, en: `https://example.com/${id}-full.png` }, width: 1280, height: 800 }]
     }))
   }
 }
+// 作者的其他專案：記錄請求次數，並可模擬讀取失敗，用來確認先顯示快取
+const PROJECTS_API = 'https://zoosewu.github.io/apex-code/api/v1/projects.json'
+const projectsApi = { requests: 0, offline: false }
 
 const fakeGithub = async ({ method, url, headers, data }) => {
+  if (url === PROJECTS_API) {
+    projectsApi.requests++
+    if (projectsApi.offline) throw new Error('offline')
+  }
   if (aboutResponses[url] !== undefined) return { status: 200, text: JSON.stringify(aboutResponses[url]) }
   if (headers?.Authorization !== 'Bearer good-token') return reply(method, url, 401, { message: 'Bad credentials' })
   const { pathname } = new URL(url)
@@ -328,9 +337,46 @@ try {
     await dialog.locator('.agh-project').first().waitFor()
     assert.deepEqual(await dialog.locator('.agh-project-name').allTextContents(), ['zoo-type', 'zoo-downloader'])
     assert.deepEqual(await dialog.locator('.agh-project-platforms').allTextContents(), ['Windows', 'Windows'])
+    // 有 thumbnail 的用小圖，thumbnail 是 null 的不顯示圖片，不改用原圖
+    assert.deepEqual(await dialog.locator('.agh-project-cover').evaluateAll((images) => images.map((image) => image.getAttribute('src'))), ['https://example.com/zoo-type-zh.jpg?v=1'])
+    assert.equal(projectsApi.requests, 1)
     await aHome.screenshot({ path: `${OUT}03b-about.png` })
     await aHome.keyboard.press('Escape')
     await aHome.locator('dialog.agh-dialog').waitFor({ state: 'detached' })
+  })
+
+  await step('A 作者的其他專案先顯示快取：一天內重新打開不發請求；快取過期又讀取失敗時維持快取的內容', async () => {
+    const openAbout = async () => {
+      await aHome.locator('.agh-gear').click()
+      const dialog = dialogOf(aHome)
+      await dialog.waitFor()
+      await dialog.locator('.agh-nav-item', { hasText: '關於' }).click()
+      return dialog
+    }
+    const closeDialog = async () => {
+      await aHome.keyboard.press('Escape')
+      await aHome.locator('dialog.agh-dialog').waitFor({ state: 'detached' })
+    }
+    projectsApi.offline = true
+    let dialog = await openAbout()
+    assert.deepEqual(await dialog.locator('.agh-project-name').allTextContents(), ['zoo-type', 'zoo-downloader'])
+    await aHome.waitForTimeout(300)
+    assert.equal(projectsApi.requests, 1, '快取還沒超過一天，不該重新讀取')
+    await closeDialog()
+
+    // 把快取的時間改成兩天前：會在背景重新讀取，失敗時畫面維持快取的內容
+    await aHome.evaluate(() => {
+      const cache = window.GM_getValue('apexProjects', null)
+      window.GM_setValue('apexProjects', { ...cache, at: cache.at - 2 * 24 * 3600e3 })
+    })
+    dialog = await openAbout()
+    assert.deepEqual(await dialog.locator('.agh-project-name').allTextContents(), ['zoo-type', 'zoo-downloader'])
+    await waitFor(() => projectsApi.requests === 2, '快取過期時要在背景重新讀取')
+    await aHome.waitForTimeout(300)
+    assert.deepEqual(await dialog.locator('.agh-project-name').allTextContents(), ['zoo-type', 'zoo-downloader'])
+    assert.equal(await dialog.locator('.agh-about .agh-message').count(), 0, '讀取失敗不顯示錯誤')
+    projectsApi.offline = false
+    await closeDialog()
   })
 
   await step('B 新電腦：沒有紀錄也顯示區塊；從選單開設定，儲存後拉到 A 的紀錄且不產生 commit', async () => {
