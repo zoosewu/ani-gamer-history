@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/zoosewu/ani-gamer-history/compare/0.11.0...0.12.0) (2026-12-29)
+
+
+### 新增功能
+
+* **about:** show cached projects first and use thumbnails ([5cb4661](https://github.com/zoosewu/ani-gamer-history/commit/5cb466178e28291bbf016eda45b0438ffba09a41))
+
 ## [0.11.0](https://github.com/zoosewu/ani-gamer-history/compare/0.10.0...0.11.0) (2026-12-08)
 
 
