@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CacheStore, loadOtherProjects, parseProjects, platformLabels } from './projects'
+import { CacheStore, cachedProjects, parseProjects, platformLabels, refreshProjects } from './projects'
 
 const project = (id: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
   id,
@@ -7,6 +7,7 @@ const project = (id: string, extra: Record<string, unknown> = {}): Record<string
   tagline: { 'zh-TW': `${id} 中文`, en: `${id} en` },
   platforms: ['windows', 'macos'],
   links: { repo: `https://github.com/zoosewu/${id}` },
+  thumbnail: { src: { 'zh-TW': `https://example.com/${id}-zh.jpg?v=1`, en: `https://example.com/${id}.jpg?v=1` }, width: 320, height: 200 },
   screenshots: [{ src: { 'zh-TW': `https://example.com/${id}-zh.png`, en: `https://example.com/${id}.png` } }],
   ...extra
 })
@@ -17,7 +18,7 @@ describe('parseProjects', () => {
     expect(projects?.map((item) => item.id)).toEqual(['b', 'a'])
   })
 
-  it('取繁體中文的介紹與封面', () => {
+  it('取繁體中文的介紹，封面用 thumbnail 小圖', () => {
     const [first] = parseProjects({ projects: [project('a')] }) ?? []
     expect(first).toEqual({
       id: 'a',
@@ -25,14 +26,15 @@ describe('parseProjects', () => {
       tagline: 'a 中文',
       platforms: ['windows', 'macos'],
       repo: 'https://github.com/zoosewu/a',
-      cover: 'https://example.com/a-zh.png'
+      cover: 'https://example.com/a-zh.jpg?v=1'
     })
   })
 
-  it('缺少中文時退回英文，沒有截圖時沒有封面', () => {
-    const [first] = parseProjects({ projects: [project('a', { tagline: { en: 'only en' }, screenshots: [] })] }) ?? []
+  it('缺少中文時退回英文；thumbnail 是 null 或沒有這個欄位時沒有封面，不改用原圖', () => {
+    const [first, second] = parseProjects({ projects: [project('a', { tagline: { en: 'only en' }, thumbnail: null }), project('b', { thumbnail: undefined })] }) ?? []
     expect(first.tagline).toBe('only en')
     expect(first.cover).toBeNull()
+    expect(second.cover).toBeNull()
   })
 
   it('略過格式不對的項目，整份格式不對回傳 null', () => {
@@ -48,30 +50,53 @@ describe('platformLabels', () => {
   })
 })
 
-describe('loadOtherProjects', () => {
-  const body = JSON.stringify({ projects: [project('a')] })
+describe('快取：先顯示上次的資料', () => {
+  const DAY = 24 * 3600e3
+  const data = { projects: [project('a')] }
+  const body = JSON.stringify(data)
   const memory = (initial: unknown = null): CacheStore & { value: unknown } => {
     const store = { value: initial, read: () => store.value, write: (cache: unknown) => { store.value = cache } }
     return store
   }
+  const offline = async (): Promise<never> => { throw new Error('offline') }
+  const noRequest = async (): Promise<never> => { throw new Error('不應該發請求') }
 
-  it('讀取成功時寫入快取', async () => {
+  it('有快取就馬上拿到，不管多舊；沒有快取或格式不對是 null', () => {
+    expect(cachedProjects(memory({ at: 0, data }))?.map((item) => item.id)).toEqual(['a'])
+    expect(cachedProjects(memory())).toBeNull()
+    // 舊版存的是處理過的清單，不是原始 JSON
+    expect(cachedProjects(memory({ fetchedAt: 0, projects: [{ id: 'old' }] }))).toBeNull()
+  })
+
+  it('快取存原始 JSON，顯示時才排除本專案', async () => {
     const store = memory()
-    const projects = await loadOtherProjects(async () => ({ status: 200, text: body }), store, 1000)
-    expect(projects.map((item) => item.id)).toEqual(['a'])
-    expect(store.value).toEqual({ fetchedAt: 1000, projects })
+    const raw = { projects: [project('ani-gamer-history'), project('a')], extra: 'kept' }
+    const projects = await refreshProjects(async () => ({ status: 200, text: JSON.stringify(raw) }), store, 1000)
+    expect(projects?.map((item) => item.id)).toEqual(['a'])
+    expect(store.value).toEqual({ at: 1000, data: raw })
   })
 
-  it('一天內直接用快取，不發請求', async () => {
-    const store = memory({ fetchedAt: 0, projects: [{ id: 'cached' }] })
-    const projects = await loadOtherProjects(async () => { throw new Error('不應該發請求') }, store, 60_000)
-    expect(projects).toEqual([{ id: 'cached' }])
+  it('沒有快取時讀取', async () => {
+    const store = memory()
+    expect((await refreshProjects(async () => ({ status: 200, text: body }), store, 5))?.map((item) => item.id)).toEqual(['a'])
   })
 
-  it('讀取失敗時沿用過期的快取，沒有快取就回傳空陣列', async () => {
-    const fail = async (): Promise<never> => { throw new Error('offline') }
-    const stale = memory({ fetchedAt: 0, projects: [{ id: 'cached' }] })
-    expect(await loadOtherProjects(fail, stale, 10 * 24 * 3600e3)).toEqual([{ id: 'cached' }])
-    expect(await loadOtherProjects(async () => ({ status: 200, text: '{"bad":1}' }), memory())).toEqual([])
+  it('快取在一天內不發請求', async () => {
+    expect(await refreshProjects(noRequest, memory({ at: 0, data }), DAY - 1)).toBeNull()
+  })
+
+  it('快取超過一天時重新讀取並覆蓋', async () => {
+    const store = memory({ at: 0, data: { projects: [] } })
+    expect((await refreshProjects(async () => ({ status: 200, text: body }), store, DAY + 1))?.map((item) => item.id)).toEqual(['a'])
+    expect(store.value).toEqual({ at: DAY + 1, data })
+  })
+
+  it('讀取失敗、狀態碼不對或格式不對時回傳 null，快取不變', async () => {
+    const cache = { at: 0, data }
+    for (const http of [offline, async () => ({ status: 500, text: body }), async () => ({ status: 200, text: '{"bad":1}' }), async () => ({ status: 200, text: 'not json' })]) {
+      const store = memory(cache)
+      expect(await refreshProjects(http, store, 10 * DAY)).toBeNull()
+      expect(store.value).toBe(cache)
+    }
   })
 })

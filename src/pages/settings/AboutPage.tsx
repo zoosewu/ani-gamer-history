@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { version } from '../../../package.json'
-import { loadOtherProjects, OtherProject, platformLabels, PORTFOLIO_URL } from '@/about/projects'
+import { cachedProjects, OtherProject, platformLabels, PORTFOLIO_URL, refreshProjects } from '@/about/projects'
 import { projectsCacheStore, readUpdateCheckState, writeUpdateCheckState } from '@/about/storage'
 import { AUTO_CHECK_INTERVAL, fetchLatestVersion, UpdateCheckState } from '@/about/updateCheck'
 import { isNewerVersion } from '@/about/version'
@@ -76,19 +76,19 @@ const UpdateStatus = ({ state, phase, onRetry }: { state: UpdateCheckState, phas
 
 const ProjectCard = ({ project }: { project: OtherProject }): JSX.Element => (
   <a className='agh-project' href={project.repo} target='_blank' rel='noreferrer'>
-    {project.cover !== null && <img className='agh-project-cover' src={project.cover} alt='' loading='lazy' />}
+    {project.cover !== null && <img className='agh-project-cover' src={project.cover} alt='' width={320} height={200} loading='lazy' />}
     <span className='agh-project-name'>{project.name}</span>
     {project.tagline !== '' && <span className='agh-project-tagline'>{project.tagline}</span>}
     {project.platforms.length > 0 && <span className='agh-project-platforms'>{platformLabels(project.platforms)}</span>}
   </a>
 )
 
-// 讀取失敗、沒有其他專案時整個區塊不顯示
+// 先顯示上次的快取，需要時才在背景更新；沒有資料或沒有其他專案時整個區塊不顯示
 const OtherProjects = (): JSX.Element | null => {
-  const [projects, setProjects] = useState<OtherProject[]>([])
+  const [projects, setProjects] = useState<OtherProject[]>(() => cachedProjects(projectsCacheStore) ?? [])
   useEffect(() => {
     let active = true
-    void loadOtherProjects(gmRequest, projectsCacheStore).then((list) => { if (active) setProjects(list) })
+    void refreshProjects(gmRequest, projectsCacheStore).then((list) => { if (active && list !== null) setProjects(list) })
     return () => { active = false }
   }, [])
   if (projects.length === 0) return null
