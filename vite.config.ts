@@ -23,7 +23,7 @@ export default defineConfig({
         version: pkg.version,
         description: '把你的觀看紀錄永久存在電腦中',
         author: 'zoosewu',
-        match: ['https://ani.gamer.com.tw/*', 'https://anime1.me/*'],
+        match: ['https://ani.gamer.com.tw/*', 'https://anime1.me/*', 'https://www.agedm.io/*', 'https://*.wuzhoupai.com/*', 'https://*.wuzhoupai.com:8443/*'],
         connect: ['api.github.com', 'zoosewu.github.io'],
         icon: 'https://i2.bahamut.com.tw/anime/logo.svg',
         updateURL: SCRIPT_DOWNLOAD_URL,

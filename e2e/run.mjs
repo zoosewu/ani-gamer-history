@@ -13,6 +13,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const stripScripts = (html) => html.replace(/<script\b[\s\S]*?<\/script>/gi, '')
 const anime1Post = stripScripts(await readFile(new URL('./fixtures/anime1/post.html', import.meta.url), 'utf8'))
 const anime1Category = stripScripts(await readFile(new URL('./fixtures/anime1/category.html', import.meta.url), 'utf8'))
+const agedmPlay = stripScripts(await readFile(new URL('./fixtures/agedm/play.html', import.meta.url), 'utf8'))
+const agedmDetail = stripScripts(await readFile(new URL('./fixtures/agedm/detail.html', import.meta.url), 'utf8'))
 const userscript = await readFile(DIST, 'utf8')
 // 目前的資料版本，直接從 build 出來的腳本取出，調版號時測試不用跟著改
 const dataVersion = /"(\d+\.\d+\.\d+)"/.exec(/DATA_VERSION\s*=\s*"\d+\.\d+\.\d+"/.exec(userscript)?.[0] ?? '')?.[1]
@@ -195,6 +197,14 @@ const newMachine = async (name) => {
       const body = url.pathname.startsWith('/category') ? anime1Category : anime1Post
       return await route.fulfill({ contentType: 'text/html', body })
     }
+    if (url.host === 'www.agedm.io') {
+      // 用實際抓下來的 AGE動漫播放頁（/play/20270091/1/2）與詳細頁
+      if (url.pathname.startsWith('/play/')) return await route.fulfill({ contentType: 'text/html', body: agedmPlay })
+      if (url.pathname.startsWith('/detail/')) return await route.fulfill({ contentType: 'text/html', body: agedmDetail })
+      return await route.abort()
+    }
+    // AGE動漫的播放器 iframe：只有一個影片元素，播放狀態由測試設定
+    if (url.hostname.endsWith('.wuzhoupai.com')) return await route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body><video></video></body></html>' })
     if (url.host !== 'ani.gamer.com.tw') return await route.abort()
     if (url.pathname === '/') return await route.fulfill({ contentType: 'text/html', body: homeHtml(url.searchParams.get('guest') === null) })
     if (url.pathname === '/animeVideo.php') return await route.fulfill({ contentType: 'text/html', body: videoHtml(url.searchParams.get('title')) })
@@ -929,6 +939,75 @@ try {
     await waitFor(async () => (await folderNames(bHome)).join() === '未分類,神作中的神作', 'B 同步後資料夾也刪除', 10000)
     assert.ok((await titlesIn(bHome, '未分類')).includes(title))
     await home.close()
+  })
+
+  await step('A 在 AGE動漫播放：播放器 iframe 回報進度，紀錄寫進不綁使用者的 bucket 並推送到雲端', async () => {
+    const play = await openPage(A, '/play/20270091/1/2', undefined, 'https://www.agedm.io')
+    const title = '迪士尼 扭曲仙境 SAVANACLAW篇'
+    const hasRecord = async () => (await localHistory(play))['@shared']?.some((item) => item.source === 'agedm') === true
+    // 不是播放器 iframe 送來的訊息一律忽略
+    await play.evaluate(() => window.postMessage({ type: 'agh-progress', currentTime: 10, duration: 20 }, '*'))
+    await sleep(800)
+    assert.equal(await hasRecord(), false, '頁面自己送的訊息不該寫入紀錄')
+
+    const player = await waitFor(() => play.frames().find((frame) => frame.url().includes('wuzhoupai.com')), '找到播放器 iframe')
+    await player.waitForSelector('video')
+    await player.evaluate(() => {
+      const video = document.querySelector('video')
+      Object.defineProperty(video, 'paused', { get: () => false, configurable: true })
+      Object.defineProperty(video, 'currentTime', { get: () => 700, configurable: true })
+      Object.defineProperty(video, 'duration', { get: () => 1423, configurable: true })
+    })
+    for (const lib of libs) await player.addScriptTag({ content: lib })
+    const commits = github.commits.length
+    await player.addScriptTag({ content: userscript })
+    await waitFor(hasRecord, 'AGE動漫紀錄寫入本機', 8000)
+    const record = (await localHistory(play))['@shared'].find((item) => item.source === 'agedm')
+    assert.equal(record.title, title)
+    assert.equal(record.id, '20270091/1/2')
+    assert.equal(record.seriesId, '20270091')
+    assert.equal(record.episode, '02')
+    assert.equal(record.videoWatchTime, 700)
+    assert.equal(record.videoTotalTime, 1423)
+    assert.match(record.animePicUrl, /covers%2F20270091\.jpg$/)
+    await waitFor(() => github.commits.length > commits, 'AGE動漫紀錄推送到雲端', 10000)
+    assert.ok(remoteSnapshot().history['@shared'].some((item) => item.source === 'agedm'))
+    // 播放頁的分集清單也標出這一集（每條線路都標）
+    await waitFor(async () => await play.locator('.agh-episode-bookmarked').count() > 0, '播放頁出現書籤')
+    await play.close()
+  })
+
+  await step('動畫瘋首頁未登入時也看得到 AGE動漫的紀錄（含來源標籤、封面與連結）', async () => {
+    const guest = await openPage(A, '/?guest=1')
+    const card = guest.locator('#watched-anime .continue-watch-card', { has: guest.locator('.anime-name', { hasText: '迪士尼 扭曲仙境 SAVANACLAW篇' }) })
+    await card.waitFor()
+    assert.equal(await card.locator('.agh-source-badge').textContent(), 'AGE動漫')
+    assert.equal(await card.locator('.content-block').getAttribute('href'), 'https://www.agedm.io/play/20270091/1/2')
+    assert.match(await card.locator('img.card-img').last().getAttribute('src'), /covers%2F20270091\.jpg$/)
+    await guest.close()
+  })
+
+  await step('B 同步後 AGE動漫詳細頁的分集清單出現書籤；關閉 AGE動漫的標記後消失', async () => {
+    const detail = await openPage(B, '/detail/20270091', undefined, 'https://www.agedm.io')
+    const marks = async () => await detail.locator('.agh-episode-bookmarked a').evaluateAll((links) => links.map((link) => link.getAttribute('href')))
+    await sleep(500)
+    assert.deepEqual(await marks(), [], 'B 尚未同步時沒有書籤')
+    await runMenu(detail, '↻ 立即同步')
+    // 每條線路的第 2 集都標出來
+    await waitFor(async () => (await marks()).length === 3, 'B 同步後出現書籤', 10000)
+    assert.deepEqual(await marks(), ['/play/20270091/1/2', '/play/20270091/3/2', '/play/20270091/5/2'])
+    assert.equal(await detail.locator('.agh-episode-bookmarked .agh-bookmark').first().getAttribute('title'), '本機紀錄・第 02 集・看到 11:40 / 23:43')
+
+    const home = await openPage(B, '/')
+    await home.locator('.agh-gear').click()
+    const dialog = dialogOf(home)
+    await dialog.locator('.agh-nav-item', { hasText: '功能' }).click()
+    await dialog.getByLabel('在 AGE動漫 顯示上次觀看標記').uncheck()
+    await waitFor(async () => (await marks()).length === 0, '關閉後書籤立即消失')
+    await dialog.getByLabel('在 AGE動漫 顯示上次觀看標記').check()
+    await home.keyboard.press('Escape')
+    await home.close()
+    await detail.close()
   })
 
   await step('資料版本：只有舊欄位（含被舊版剝掉來源的 anime1 副本）的電腦更新後只顯示一筆，只剩一份含版本號的資料', async () => {
