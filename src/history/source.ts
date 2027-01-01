@@ -6,7 +6,8 @@ export const sourceOf = (anime: Anime): AnimeSource => anime.source ?? DEFAULT_S
 
 export const SOURCE_LABEL: Record<AnimeSource, string> = {
   'ani-gamer': '動畫瘋',
-  anime1: 'anime1'
+  anime1: 'anime1',
+  agedm: 'AGE動漫'
 }
 
 export const sourceLabel = (source: string): string => SOURCE_LABEL[source as AnimeSource] ?? source
@@ -19,8 +20,15 @@ export const listExtraSources = (history: AnimeHistory): AnimeSource[] => {
   return [...sources].sort()
 }
 
-export const animeUrl = (anime: Anime): string =>
-  sourceOf(anime) === 'anime1' ? `https://anime1.me/${anime.id}` : `animeVideo.php?sn=${anime.id}`
+const ANIME_URL: Record<AnimeSource, (id: string) => string> = {
+  'ani-gamer': (id) => `animeVideo.php?sn=${id}`,
+  anime1: (id) => `https://anime1.me/${id}`,
+  // id 是「動畫id/線路/集數序號」
+  agedm: (id) => `https://www.agedm.io/play/${id}`
+}
+
+// 不認得的來源（較新的腳本寫的）退回動畫瘋的連結
+export const animeUrl = (anime: Anime): string => (ANIME_URL[sourceOf(anime)] ?? ANIME_URL['ani-gamer'])(anime.id)
 
 // 同名但不同來源視為兩筆完全獨立的紀錄
 export const animeKey = (anime: Anime): string => JSON.stringify([sourceOf(anime), anime.title])

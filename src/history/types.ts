@@ -1,4 +1,4 @@
-export type AnimeSource = 'ani-gamer' | 'anime1'
+export type AnimeSource = 'ani-gamer' | 'anime1' | 'agedm'
 
 export interface Anime {
   id: string
@@ -11,7 +11,7 @@ export interface Anime {
   videoTotalTime: number
   // 來源，舊資料沒有這個欄位時一律視為動畫瘋
   source?: AnimeSource
-  // anime1 的系列 id，用來在列表頁比對
+  // anime1、AGE動漫的系列 id，用來在列表、分集清單比對
   seriesId?: string
   removeTime?: number
   isFavorite?: boolean
@@ -30,7 +30,7 @@ export interface AnimeHistory {
   [bucket: string]: Anime[]
 }
 
-// anime1 沒有會員系統，紀錄放在這個 bucket，不綁定使用者，登入與否都看得到
+// 動畫瘋以外的網站（anime1、AGE動漫）的紀錄放在這個 bucket，不綁定使用者，登入與否都看得到
 export const SHARED_BUCKET = '@shared'
 
 // 使用者建立的資料夾。預設資料夾「未分類」不存資料，只是畫面上的分區

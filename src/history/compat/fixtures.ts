@@ -6,7 +6,8 @@ import { Anime, AnimeHistory, AnimeSource, Folder, FolderHistory, SHARED_BUCKET 
 // 每個來源的紀錄放在哪個分區
 export const bucketOf: { [S in AnimeSource]: string } = {
   'ani-gamer': 'tester',
-  anime1: SHARED_BUCKET
+  anime1: SHARED_BUCKET,
+  agedm: SHARED_BUCKET
 }
 
 // 每個來源一筆所有欄位都填滿、而且都不是預設值的紀錄
@@ -48,6 +49,25 @@ export const fullAnime: { [S in AnimeSource]: Required<Anime> & { source: S } } 
     noteTime: 1789600000000,
     folderId: 'folder-rewatch',
     folderTime: 1789600000001
+  },
+  agedm: {
+    source: 'agedm',
+    id: '20270091/1/2',
+    title: '迪士尼 扭曲仙境 SAVANACLAW篇',
+    timestamp: 1789700000000,
+    episode: '02',
+    episodePicUrl: 'https://gimg1.baidu.com/gimg/app=2001&n=0&g=0n&fmt=jpeg&src=https%3A%2F%2Fcdn.aqdstatic.com%3A966%2Fage%2Fcovers%2F20270091.jpg',
+    animePicUrl: 'https://gimg1.baidu.com/gimg/app=2001&n=0&g=0n&fmt=jpeg&src=https%3A%2F%2Fcdn.aqdstatic.com%3A966%2Fage%2Fcovers%2F20270091.jpg',
+    videoWatchTime: 700.25,
+    videoTotalTime: 1423.214882,
+    seriesId: '20270091',
+    isFavorite: true,
+    favoriteTime: 1789600000002,
+    removeTime: 1789600000003,
+    note: 'AGE動漫的備註',
+    noteTime: 1789600000004,
+    folderId: 'folder-rewatch',
+    folderTime: 1789600000005
   }
 }
 

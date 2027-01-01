@@ -1,0 +1,9 @@
+/* 詳細頁、播放頁的分集清單：書籤掛在上次看到那一集按鈕的左上角 */
+.agh-episode-bookmarked {
+  position: relative;
+}
+
+.agh-episode-bookmarked > .agh-bookmark {
+  top: -3px;
+  left: 6px;
+}
