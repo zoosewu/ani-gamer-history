@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/zoosewu/ani-gamer-history/compare/0.12.0...0.13.0) (2027-01-01)
+
+
+### 新增功能
+
+* track AGE動漫 playback ([c826929](https://github.com/zoosewu/ani-gamer-history/commit/c8269293e09e5dfcd35deb779575846565edc97d))
+
 ## [0.12.0](https://github.com/zoosewu/ani-gamer-history/compare/0.11.0...0.12.0) (2026-12-29)
 
 
